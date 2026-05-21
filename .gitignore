@@ -1,0 +1,25 @@
+# Python Compiled Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyInstaller / Build Artifacts
+build/
+dist/
+*.spec
+
+# Database files (Exclude raw SQLite binaries to prevent pushing active transaction databases)
+*.db
+*.sqlite
+*.sqlite3
+
+# Environments & OS files
+.env
+.env.local
+.DS_Store
+Thumbs.db
+
+# Logs & IDEs
+*.log
+.idea/
+.vscode/

@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ADKPos - Enterprise Terminal</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+        
+        body { background: linear-gradient(135deg, #0f172a, #1e293b); color: #fff; height: 100vh; overflow: hidden; display: flex; }
+        .hide { display: none !important; }
+        .admin-only { display: none; } 
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
+
+        /* GLASS STYLES */
+        .glass-card {
+            background: rgba(255,255,255,0.03);
+            border-radius: 16px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.05);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        .glass-input {
+            width: 100%; padding: 12px 15px; border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.1); outline: none;
+            background: rgba(0,0,0,0.2); color: white; transition: 0.3s;
+        }
+        .glass-input:focus { border-color: #3b82f6; box-shadow: 0 0 10px rgba(59,130,246,0.3); }
+
+        /* TABLE OVERLAP FIX */
+        table { width: 100%; border-collapse: collapse; }
+        thead { position: sticky; top: 0; background: #1e293b; z-index: 10; box-shadow: 0 2px 10px rgba(0,0,0,0.3); }
+        th { padding: 12px; text-align: left; color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        td { padding: 12px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        tbody tr:hover { background: rgba(255,255,255,0.05); }
+
+        /* BUTTONS */
+        .btn { border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.2s; text-align: center; }
+        .btn:hover:not(:disabled) { transform: scale(1.02); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-green { background: #22c55e; color: #000; }
+        .btn-blue { background: #3b82f6; color: #fff; }  
+        .btn-red { background: #ef4444; color: #fff; }   
+        
+        .qty-btn {
+            width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
+            border-radius: 4px; background: rgba(255,255,255,0.1); color: white; cursor: pointer; border: none;
+        }
+        .qty-btn:hover { background: #3b82f6; }
+
+        @media print {
+            body > *:not(#pdfWrapper) { display: none !important; }
+            #pdfWrapper { display: block !important; position: static !important; opacity: 1 !important; z-index: 1 !important; }
+            #pdfReceipt { width: 100% !important; padding: 0 !important; color: black !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="pdfWrapper" class="hide" style="position: absolute; top: 0; left: 0; z-index: -9999; opacity: 0.01; pointer-events: none;">
+        <div id="pdfReceipt" style="width: 400px; background: white; padding: 30px; font-family: 'Poppins', sans-serif; color: black;">
+            <div style="text-align: center; border-bottom: 2px dashed #000; padding-bottom: 15px; margin-bottom: 15px;">
+                <h1 style="font-size: 24px; font-weight: 900; margin: 0;">ADK Pos</h1>
+                <p style="margin: 5px 0 0; font-size: 12px;">Official Tax Invoice</p>
+                <p style="margin: 5px 0 0; font-size: 10px;" id="receiptDate"></p>
+                <p style="margin: 5px 0 0; font-size: 10px; font-weight: bold;" id="receiptOrderId"></p>
+            </div>
+            <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; color: black;">
+                <thead>
+                    <tr style="border-bottom: 2px solid #000; text-align: left; font-size: 11px;">
+                        <th style="padding: 8px 0; color: black; border-color: black; background: transparent;">Item</th>
+                        <th style="padding: 8px 0; text-align: center; color: black; border-color: black; background: transparent;">Qty</th>
+                        <th style="padding: 8px 0; text-align: right; color: black; border-color: black; background: transparent;">Total</th>
+                    </tr>
+                </thead>
+                <tbody id="pdfItems" style="font-size: 12px;"></tbody>
+            </table>
+            <div style="border-top: 2px solid #000; padding-top: 15px; text-align: right;" id="pdfTotalContainer"></div>
+            <div style="text-align: center; margin-top: 25px; font-size: 11px; font-weight: bold;">Thank you for shopping with us!</div>
+        </div>
+    </div>
+
+    <div id="paymentModal" class="hide absolute inset-0 bg-slate-900/90 backdrop-blur-sm z-50 flex items-center justify-center">
+        <div class="glass-card w-[450px]">
+            <h2 class="text-2xl font-black text-white mb-6">Complete Payment</h2>
+            
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700 mb-4 flex justify-between items-center">
+                <span class="text-gray-400 font-bold uppercase text-xs tracking-widest">Total</span>
+                <span class="text-3xl font-black text-green-400" id="payModalTotal">Rs. 0.00</span>
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Cash Given</label>
+                <input type="number" id="cashGiven" onkeyup="calculateChange()" class="glass-input text-2xl font-black text-center text-white" placeholder="0.00" autocomplete="off">
+            </div>
+
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700 mb-6 flex justify-between items-center">
+                <span class="text-blue-400 font-bold uppercase text-xs tracking-widest">Change</span>
+                <span class="text-3xl font-black text-blue-400" id="payModalChange">Rs. 0.00</span>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="closePaymentModal()" class="w-1/3 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-lg font-bold transition">Cancel</button>
+                <button onclick="finalizePayment()" id="confirmPayBtn" class="w-2/3 py-3 bg-green-600 hover:bg-green-500 text-white rounded-lg font-black shadow-lg transition disabled:opacity-50" disabled>Confirm & Print</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="authModal" class="absolute inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center">
+        <div id="loginView" class="glass-card w-96">
+            <h2 class="text-3xl font-black text-blue-500 mb-6 text-center">ADKPos</h2>
+            <input type="text" id="logUsername" placeholder="Username" class="glass-input mb-4">
+            
+            <div class="relative w-full mb-6">
+                <input type="password" id="logPassword" placeholder="Password" class="glass-input pr-12 w-full">
+                <button type="button" onclick="toggleVisibility('logPassword', this)" class="absolute inset-y-0 right-4 flex items-center text-gray-400 hover:text-blue-400 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                </button>
+            </div>
+
+            <button onclick="login()" id="loginBtn" class="btn btn-blue w-full">Login</button>
+            <p class="text-xs text-center text-gray-400 mt-6 cursor-pointer hover:text-white" onclick="toggleAuth('register')">Register New Cashier</p>
+        </div>
+
+        <div id="registerView" class="hide glass-card w-[450px]">
+            <h2 class="text-2xl font-black text-green-500 mb-6 text-center">Setup Profile</h2>
+            <div class="grid grid-cols-2 gap-3 mb-3">
+                <input type="text" id="regFirstName" placeholder="First Name" class="glass-input">
+                <input type="text" id="regUsername" placeholder="Username" class="glass-input">
+            </div>
+            <input type="email" id="regEmail" placeholder="Email Address" class="glass-input mb-3">
+            <input type="tel" id="regMobile" placeholder="Mobile" class="glass-input mb-3">
+            
+            <div class="relative w-full mb-3">
+                <input type="password" id="regPassword" placeholder="Password" class="glass-input pr-12 w-full">
+                <button type="button" onclick="toggleVisibility('regPassword', this)" class="absolute inset-y-0 right-4 flex items-center text-gray-400 hover:text-green-400 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                </button>
+            </div>
+
+            <div class="flex gap-3 mb-6">
+                <input type="text" id="regOTP" placeholder="OTP" class="glass-input text-center font-bold">
+                <button onclick="requestOTP()" class="btn bg-slate-700 text-white" id="otpBtn">Send</button>
+            </div>
+            <button onclick="register()" id="regBtn" class="btn btn-green w-full">Register</button>
+            <p class="text-xs text-center mt-4 cursor-pointer text-blue-400" onclick="toggleAuth('login')">Back to Login</p>
+        </div>
+    </div>
+
+    <aside class="w-20 bg-slate-900/80 border-r border-slate-800 flex flex-col items-center py-6 shrink-0 z-20">
+        <div class="font-black text-xl mb-10 text-white">ADK<span class="text-blue-500">Pos</span></div>
+        <nav class="flex flex-col gap-4 w-full px-2 text-center text-[10px] font-bold tracking-wider">
+            <button onclick="switchView('posView')" class="p-3 rounded-xl bg-blue-600/20 text-blue-400 hover:bg-blue-600/40 transition">POS</button>
+            <button onclick="switchView('inventoryView')" class="p-3 rounded-xl hover:bg-white/10 transition text-gray-400 admin-only">STOCK</button>
+            <button onclick="switchView('dashboardView')" class="p-3 rounded-xl hover:bg-white/10 transition text-gray-400 admin-only">DATA</button>
+            <button onclick="switchView('historyView')" class="p-3 rounded-xl hover:bg-white/10 transition text-gray-400 admin-only">LOGS</button>
+            <button onclick="switchView('settingsView')" class="p-3 rounded-xl hover:bg-white/10 transition text-gray-400">GEAR</button>
+        </nav>
+        <button onclick="location.reload()" class="mt-auto p-3 text-red-500 hover:bg-red-500/20 rounded-xl font-bold text-[10px]">EXIT</button>
+    </aside>
+
+    <main class="flex-1 flex flex-col relative bg-transparent overflow-hidden">
+        
+        <header class="h-16 flex items-center justify-between px-6 shrink-0 bg-slate-900/40 border-b border-slate-800">
+            <div class="font-bold tracking-wider text-sm text-gray-300" id="datetime"></div>
+            <div class="text-xs font-bold text-gray-500 uppercase tracking-widest">
+                Cashier: <span id="userDisplay" class="text-green-400 ml-1">Guest</span>
+            </div>
+        </header>
+
+        <div class="flex-1 relative">
+            
+            <div id="posView" class="absolute inset-0 p-4 grid lg:grid-cols-5 gap-4">
+                
+                <div class="lg:col-span-2 glass-card flex flex-col">
+                    <h2 class="text-xl font-black text-white mb-4 uppercase tracking-widest">Scan & Add</h2>
+                    <div class="relative mb-4">
+                        <label class="text-[10px] text-gray-400 uppercase font-bold mb-1 block">Item Name / Barcode</label>
+                        <input type="text" id="posSearch" onkeyup="showPosSuggestions()" autocomplete="off" class="glass-input font-bold" placeholder="Type to search...">
+                        <div id="posSuggestionBox" class="absolute z-50 w-full bg-slate-800 shadow-2xl border border-slate-600 rounded-lg mt-1 hide max-h-48 overflow-y-auto p-0"></div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4 mb-6">
+                        <div>
+                            <label class="text-[10px] text-gray-400 uppercase font-bold mb-1 block">Price</label>
+                            <input type="text" id="posPrice" readonly class="glass-input text-gray-400" placeholder="Rs. 0.00">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-gray-400 uppercase font-bold mb-1 block">Qty</label>
+                            <input type="number" id="posQty" min="1" onkeypress="if(event.key==='Enter') addPosItemToCart()" class="glass-input font-bold text-white focus:border-blue-500" placeholder="0">
+                        </div>
+                    </div>
+                    
+                    <button onclick="addPosItemToCart()" class="btn btn-blue w-full mt-auto">Add to Bill (Enter)</button>
+                </div>
+                
+                <div class="lg:col-span-3 glass-card flex flex-col p-0 overflow-hidden border border-slate-700">
+                    <div class="p-4 bg-slate-900/50 border-b border-slate-700 flex justify-between items-center shrink-0">
+                        <span class="font-black text-white uppercase text-xs tracking-widest">Current Order</span>
+                        <span id="itemCountDisplay" class="bg-blue-500/20 text-blue-400 text-[10px] font-bold px-2 py-1 rounded">0 ITEMS</span>
+                    </div>
+                    
+                    <div class="flex-1 overflow-y-auto relative bg-slate-900/20">
+                        <table class="w-full text-left">
+                            <thead class="sticky top-0 bg-[#1e293b] shadow-md z-10">
+                                <tr>
+                                    <th class="p-3 text-[10px] border-b border-slate-700">Item</th>
+                                    <th class="p-3 text-[10px] border-b border-slate-700 text-center">Qty</th>
+                                    <th class="p-3 text-[10px] border-b border-slate-700 text-right">Price</th>
+                                    <th class="p-3 text-[10px] border-b border-slate-700 text-right">Total</th>
+                                    <th class="p-3 border-b border-slate-700"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="cartList"></tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="p-3 bg-slate-900 border-t border-slate-700 shrink-0">
+                        <div class="flex justify-between items-end mb-2 px-2">
+                            <span class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Grand Total</span>
+                            <span id="total" class="font-black text-2xl text-green-400">Rs. 0.00</span>
+                        </div>
+                        <button onclick="openPaymentModal()" class="w-full py-2 btn-green text-black rounded text-sm font-bold shadow-md transition active:scale-95">Charge & Checkout</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="dashboardView" class="hide absolute inset-0 p-6 overflow-y-auto">
+                <h2 class="text-2xl font-black mb-6">Intelligence</h2>
+                <div class="grid grid-cols-3 gap-4 mb-6">
+                    <div class="glass-card"><p class="text-[10px] text-gray-400 font-bold uppercase">Revenue</p><h3 class="text-2xl font-black text-green-400" id="dashRev">Rs. 0</h3></div>
+                    <div class="glass-card"><p class="text-[10px] text-gray-400 font-bold uppercase">Bills</p><h3 class="text-2xl font-black text-blue-400" id="dashOrders">0</h3></div>
+                    <div class="glass-card"><p class="text-[10px] text-gray-400 font-bold uppercase">Top Item</p><h3 class="text-xl font-black" id="dashBest">N/A</h3></div>
+                </div>
+                <div class="glass-card h-72"><canvas id="categoryChart"></canvas></div>
+            </div>
+
+            <div id="historyView" class="hide absolute inset-0 p-6 overflow-y-auto">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-black">Order Log</h2>
+                    <input type="text" id="histSearch" onkeyup="filterHistory()" placeholder="Search..." class="glass-input w-64 py-2 text-sm">
+                </div>
+                <div class="glass-card p-0 overflow-hidden relative">
+                    <div class="max-h-[70vh] overflow-y-auto">
+                        <table class="w-full">
+                            <thead class="sticky top-0 bg-[#1e293b] shadow-md z-10 border-b border-slate-700">
+                                <tr><th class="p-3">Time</th><th class="p-3">ID</th><th class="p-3">Items</th><th class="p-3 text-right">Total</th></tr>
+                            </thead>
+                            <tbody id="historyTable"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="inventoryView" class="hide absolute inset-0 p-6 overflow-y-auto">
+                <h2 class="text-2xl font-black mb-6">Stock Manager</h2>
+                <div class="glass-card grid grid-cols-5 gap-3 items-end mb-6">
+                    <div class="relative"><label class="text-[10px] text-gray-400 uppercase">Item</label><input type="text" id="invName" onkeyup="showSuggestions()" class="glass-input py-2 text-sm" autocomplete="off"><div id="suggestionBox" class="absolute z-50 w-full bg-slate-800 border border-slate-600 rounded-lg mt-1 hide max-h-40 overflow-y-auto p-0"></div></div>
+                    <div><label class="text-[10px] text-gray-400 uppercase">Category</label><input type="text" id="invCat" class="glass-input py-2 text-sm"></div>
+                    <div><label class="text-[10px] text-gray-400 uppercase">Price</label><input type="number" id="invPrice" class="glass-input py-2 text-sm"></div>
+                    <div><label class="text-[10px] text-gray-400 uppercase">Qty</label><input type="number" id="invQty" class="glass-input py-2 text-sm"></div>
+                    <button onclick="submitInventory()" id="invBtn" class="btn btn-blue py-2 h-[40px] text-sm">Add Item</button>
+                </div>
+                <div class="glass-card p-0 overflow-hidden relative">
+                    <div class="max-h-[60vh] overflow-y-auto">
+                        <table class="w-full">
+                            <thead class="sticky top-0 bg-[#1e293b] shadow-md z-10 border-b border-slate-700">
+                                <tr><th class="p-3">Name</th><th class="p-3">Category</th><th class="p-3">Price</th><th class="p-3 text-center">Stock</th><th class="p-3 text-center">Act</th></tr>
+                            </thead>
+                            <tbody id="inventoryTable"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="settingsView" class="hide absolute inset-0 p-6 flex justify-center items-start pt-20">
+                <div class="glass-card w-[400px]">
+                    <h2 class="text-xl font-black mb-6 text-center">Security</h2>
+                    
+                    <div class="relative w-full mb-3">
+                        <input type="password" id="setOldPass" placeholder="Current Password" class="glass-input pr-12 w-full">
+                        <button type="button" onclick="toggleVisibility('setOldPass', this)" class="absolute inset-y-0 right-4 flex items-center text-gray-400 hover:text-blue-400 transition">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                        </button>
+                    </div>
+
+                    <div class="relative w-full mb-6">
+                        <input type="password" id="setNewPass" placeholder="New Password" class="glass-input pr-12 w-full">
+                        <button type="button" onclick="toggleVisibility('setNewPass', this)" class="absolute inset-y-0 right-4 flex items-center text-gray-400 hover:text-blue-400 transition">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                        </button>
+                    </div>
+
+                    <button onclick="updatePassword()" class="btn btn-blue w-full">Update Password</button>
+                </div>
+            </div>
+
+        </div>
+
+        <footer class="w-full py-2 flex justify-center items-center shrink-0 bg-slate-900 border-t border-slate-800 z-40">
+            <span class="text-[9px] font-bold text-gray-500 tracking-widest uppercase">
+                Powered By <span class="text-blue-500 font-black ml-1 text-[11px]">ADK Software Solutions</span>
+            </span>
+        </footer>
+
+    </main>
+
+    <script>
+        const API_URL = 'http://127.0.0.1:8000';
+        let cart = [], dbMenu = [], fullHistory = [], myChart = null;
+        let currentUser = '', editingItemId = null, selectedPosItem = null;
+        let currentGrandTotal = 0;
+
+        setInterval(() => { document.getElementById("datetime").innerText = new Date().toLocaleString(); }, 1000);
+
+        function toggleVisibility(fieldId, btn) {
+            const field = document.getElementById(fieldId);
+            const icon = btn.querySelector('svg');
+            if (field.type === 'password') {
+                field.type = 'text';
+                icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>';
+            } else {
+                field.type = 'password';
+                icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>';
+            }
+        }
+
+        function toggleAuth(v) { document.getElementById('loginView').classList.toggle('hide', v!=='login'); document.getElementById('registerView').classList.toggle('hide', v==='login'); }
+
+        async function requestOTP() {
+            const e = document.getElementById('regEmail').value; 
+            if(!e) return Toastify({text: "Enter email first", background: "#f59e0b"}).showToast();
+            
+            const btn = document.getElementById('otpBtn');
+            btn.innerText = "..."; btn.disabled = true;
+            
+            try {
+                const res = await fetch(`${API_URL}/api/auth/send-otp`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email:e}) });
+                const data = await res.json(); if(data.bypass) { document.getElementById('regOTP').value = "123456"; }
+                Toastify({text: "OTP Sent/Bypassed", background: "#3b82f6"}).showToast();
+            } catch(error) {
+                Toastify({text: "Server Offline! Check Backend.", background: "#ef4444", duration: 4000}).showToast();
+            } finally {
+                btn.innerText = "Send"; btn.disabled = false;
+            }
+        }
+
+        async function register() {
+            const p = { first_name: document.getElementById('regFirstName').value, email: document.getElementById('regEmail').value, mobile_number: document.getElementById('regMobile').value, username: document.getElementById('regUsername').value, password: document.getElementById('regPassword').value, otp: document.getElementById('regOTP').value };
+            
+            const btn = document.getElementById('regBtn');
+            btn.innerText = "Registering..."; btn.disabled = true;
+
+            try {
+                const res = await fetch(`${API_URL}/api/auth/register`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(p) });
+                if (res.ok) { Toastify({text: "Success!", background: "#22c55e"}).showToast(); toggleAuth('login'); }
+                else { Toastify({text: "Registration Failed", background: "#ef4444"}).showToast(); }
+            } catch(error) {
+                Toastify({text: "Server Offline! Cannot Register.", background: "#ef4444", duration: 4000}).showToast();
+            } finally {
+                btn.innerText = "Register"; btn.disabled = false;
+            }
+        }
+
+        async function login() {
+            const u = document.getElementById('logUsername').value, p = document.getElementById('logPassword').value;
+            if(!u || !p) return Toastify({text: "Enter credentials", background: "#f59e0b"}).showToast();
+
+            const btn = document.getElementById('loginBtn');
+            btn.innerText = "Connecting..."; btn.disabled = true;
+
+            try {
+                const res = await fetch(`${API_URL}/api/auth/login`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: u, password: p}) });
+                if (res.ok) {
+                    const data = await res.json(); currentUser = data.username;
+                    document.getElementById('userDisplay').innerText = `${data.first_name} (${data.role})`;
+                    document.getElementById('authModal').classList.add('hide');
+                    if(data.role === 'admin') document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'block');
+                    fetchMenu();
+                } else { 
+                    Toastify({text: "Invalid Login", background: "#ef4444"}).showToast(); 
+                }
+            } catch(error) {
+                Toastify({text: "Server Offline! Wait 10s and try again.", background: "#ef4444", duration: 5000}).showToast();
+            } finally {
+                btn.innerText = "Login"; btn.disabled = false;
+            }
+        }
+
+        async function updatePassword() {
+            const old = document.getElementById('setOldPass').value, news = document.getElementById('setNewPass').value;
+            try {
+                await fetch(`${API_URL}/api/settings/password`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: currentUser, old_password: old, new_password: news}) });
+                Toastify({text: "Updated!", background: "#22c55e"}).showToast();
+            } catch(e) {
+                Toastify({text: "Server Offline!", background: "#ef4444"}).showToast();
+            }
+        }
+
+        function switchView(id) {
+            ['posView', 'inventoryView', 'dashboardView', 'historyView', 'settingsView'].forEach(v => document.getElementById(v).classList.add('hide'));
+            document.getElementById(id).classList.remove('hide');
+            if(id === 'posView') { fetchMenu(); document.getElementById('posSearch').focus(); }
+            if(id === 'inventoryView') renderInventoryTable();
+            if(id === 'dashboardView') fetchAnalytics();
+            if(id === 'historyView') fetchHistory();
+        }
+
+        async function fetchMenu() { 
+            try {
+                const res = await fetch(`${API_URL}/api/menu`); dbMenu = await res.json(); 
+            } catch(e) {
+                Toastify({text: "Could not fetch stock data.", background: "#ef4444"}).showToast();
+            }
+        }
+
+        function showPosSuggestions() {
+            const val = document.getElementById('posSearch').value.toLowerCase();
+            const box = document.getElementById('posSuggestionBox');
+            if (!val) { box.classList.add('hide'); return; }
+            const matches = dbMenu.filter(i => i.name.toLowerCase().includes(val));
+            if (matches.length === 0) { box.classList.add('hide'); return; }
+            box.innerHTML = matches.map(m => `
+                <div class="p-3 hover:bg-slate-700 cursor-pointer border-b border-slate-600 flex justify-between text-sm transition" onclick="selectPosSuggestion(${m.id})">
+                    <span class="font-bold text-white">${m.name}</span><span class="text-blue-400">Stock: ${m.stock_quantity}</span>
+                </div>
+            `).join('');
+            box.classList.remove('hide');
+        }
+
+        document.getElementById("posSearch").addEventListener("keypress", function(e) {
+            if (e.key === "Enter") {
+                const val = this.value.toLowerCase();
+                const item = dbMenu.find(i => i.name.toLowerCase() === val || i.id.toString() === val); 
+                if(item) addFromSuggestion(item.id);
+                else Toastify({text: "Item not found", background: "#ef4444"}).showToast();
+            }
+        });
+
+        function addFromSuggestion(id) {
+            const item = dbMenu.find(i => i.id === id);
+            const existing = cart.find(c => c.id === id);
+            if (item.stock_quantity < (existing ? existing.quantity + 1 : 1)) { Toastify({text: "Out of Stock", background: "#ef4444"}).showToast(); return; }
+            if (existing) existing.quantity++; else cart.push({ ...item, quantity: 1 });
+            
+            document.getElementById('posSearch').value = '';
+            document.getElementById('posSuggestionBox').classList.add('hide');
+            document.getElementById('posSearch').focus();
+            updateCartUI();
+        }
+
+        function selectPosSuggestion(id) {
+            selectedPosItem = dbMenu.find(i => i.id === id);
+            document.getElementById('posSearch').value = selectedPosItem.name;
+            document.getElementById('posPrice').value = `Rs. ${selectedPosItem.price.toFixed(2)}`;
+            document.getElementById('posSuggestionBox').classList.add('hide');
+            document.getElementById('posQty').value = ''; document.getElementById('posQty').focus();
+        }
+
+        function addPosItemToCart() {
+            if (!selectedPosItem) return;
+            const qty = parseInt(document.getElementById('posQty').value) || 0;
+            
+            if (qty <= 0) {
+                Toastify({text: "Please enter a valid quantity", background: "#ef4444"}).showToast();
+                return;
+            }
+            
+            const existing = cart.find(c => c.id === selectedPosItem.id);
+            if (selectedPosItem.stock_quantity < (existing ? existing.quantity + qty : qty)) { Toastify({text: "No Stock!", background: "#ef4444"}).showToast(); return; }
+            if (existing) existing.quantity += qty; else cart.push({ ...selectedPosItem, quantity: qty });
+            
+            document.getElementById('posSearch').value = ''; document.getElementById('posPrice').value = ''; document.getElementById('posQty').value = '';
+            selectedPosItem = null; document.getElementById('posSearch').focus();
+            updateCartUI();
+        }
+
+        function changeCartQty(id, amt) {
+            const i = cart.findIndex(c => c.id === id);
+            if (i !== -1) {
+                const db = dbMenu.find(item => item.id === id);
+                if (amt > 0 && cart[i].quantity >= db.stock_quantity) return;
+                cart[i].quantity += amt;
+                if (cart[i].quantity <= 0) cart.splice(i, 1);
+                updateCartUI();
+            }
+        }
+        function removeItem(id) { const i = cart.findIndex(c => c.id === id); if (i !== -1) { cart.splice(i, 1); updateCartUI(); } }
+
+        function updateCartUI() {
+            currentGrandTotal = 0;
+            const container = document.getElementById('cartList');
+            document.getElementById('itemCountDisplay').innerText = `${cart.length} ITEMS`;
+            
+            if(cart.length === 0) { 
+                container.innerHTML = '<tr><td colspan="5" class="text-center text-gray-500 py-10 font-bold uppercase tracking-widest text-xs">Bill is Empty</td></tr>'; 
+                document.getElementById('total').innerText='Rs. 0.00'; 
+                return; 
+            }
+            
+            container.innerHTML = cart.map(item => {
+                const rowTotal = item.price * item.quantity;
+                currentGrandTotal += rowTotal;
+                return `
+                    <tr class="group">
+                        <td class="p-3 font-bold text-sm text-white">${item.name}</td>
+                        <td class="p-3">
+                            <div class="flex items-center justify-center gap-1">
+                                <button onclick="changeCartQty(${item.id}, -1)" class="qty-btn bg-slate-700 hover:bg-red-500">-</button>
+                                <span class="w-6 text-center text-sm font-bold text-white">${item.quantity}</span>
+                                <button onclick="changeCartQty(${item.id}, 1)" class="qty-btn bg-slate-700 hover:bg-blue-500">+</button>
+                            </div>
+                        </td>
+                        <td class="p-3 text-right text-gray-400 text-xs">Rs. ${item.price.toFixed(2)}</td>
+                        <td class="p-3 text-right font-black text-sm text-green-400">Rs. ${rowTotal.toFixed(2)}</td>
+                        <td class="p-3 text-center"><button onclick="removeItem(${item.id})" class="text-red-500/50 hover:text-red-500 transition">✕</button></td>
+                    </tr>`;
+            }).join('');
+            document.getElementById('total').innerText = `Rs. ${currentGrandTotal.toFixed(2)}`;
+        }
+
+        function openPaymentModal() {
+            if(cart.length === 0) return;
+            document.getElementById('payModalTotal').innerText = `Rs. ${currentGrandTotal.toFixed(2)}`;
+            document.getElementById('cashGiven').value = ''; document.getElementById('payModalChange').innerText = `Rs. 0.00`;
+            document.getElementById('confirmPayBtn').disabled = true;
+            document.getElementById('paymentModal').classList.remove('hide');
+            document.getElementById('cashGiven').focus();
+        }
+
+        function closePaymentModal() { document.getElementById('paymentModal').classList.add('hide'); document.getElementById('posSearch').focus(); }
+
+        function calculateChange() {
+            const cash = parseFloat(document.getElementById('cashGiven').value) || 0;
+            const change = cash - currentGrandTotal;
+            const btn = document.getElementById('confirmPayBtn');
+            if (cash >= currentGrandTotal) {
+                document.getElementById('payModalChange').innerText = `Rs. ${change.toFixed(2)}`;
+                document.getElementById('payModalChange').classList.replace('text-red-400', 'text-blue-400');
+                btn.disabled = false;
+            } else {
+                document.getElementById('payModalChange').innerText = `Short`;
+                document.getElementById('payModalChange').classList.replace('text-blue-400', 'text-red-400');
+                btn.disabled = true;
+            }
+        }
+
+        async function finalizePayment() {
+            const btn = document.getElementById('confirmPayBtn');
+            btn.disabled = true; btn.innerText = "Processing...";
+
+            try {
+                const res = await fetch(`${API_URL}/api/orders/create`, { 
+                    method: 'POST', headers: {'Content-Type': 'application/json'}, 
+                    body: JSON.stringify({ items: cart.map(i => ({item_name: i.name, price: i.price, quantity: i.quantity})) }) 
+                });
+                const data = await res.json();
+                
+                document.getElementById('receiptDate').innerText = new Date().toLocaleString();
+                document.getElementById('receiptOrderId').innerText = `Order ID: ${data.order_id}`;
+                document.getElementById('pdfItems').innerHTML = cart.map(i => `<tr><td style="padding:4px 0; color: black; border-bottom: 1px solid #ccc;">${i.name}</td><td style="text-align:center; color: black; border-bottom: 1px solid #ccc;">x${i.quantity}</td><td style="text-align:right; color: black; border-bottom: 1px solid #ccc;">Rs.${(i.price*i.quantity).toFixed(2)}</td></tr>`).join('');
+                
+                const cash = parseFloat(document.getElementById('cashGiven').value);
+                const change = cash - currentGrandTotal;
+                
+                document.getElementById('pdfTotalContainer').innerHTML = `
+                    <p style="font-size: 16px; font-weight: 900; margin: 0; color: black;">Total: Rs. ${currentGrandTotal.toFixed(2)}</p>
+                    <div style="font-size: 11px; margin-top: 5px; color: black;">Cash: Rs. ${cash.toFixed(2)}</div>
+                    <div style="font-size: 11px; color: black;">Change: Rs. ${change.toFixed(2)}</div>
+                `;
+
+                const wrapper = document.getElementById('pdfWrapper');
+                wrapper.classList.remove('hide');
+                const el = document.getElementById('pdfReceipt');
+                
+                const opt = { margin: 0.2, filename: `${data.order_id}.pdf`, image: { type: 'jpeg', quality: 1.0 }, html2canvas: { scale: 2, windowWidth: 400 }, jsPDF: { unit: 'in', format: 'a6', orientation: 'portrait' } };
+                
+                html2pdf().set(opt).from(el).save().then(() => {
+                    window.print();
+                    wrapper.classList.add('hide');
+                    closePaymentModal();
+                    cart = []; updateCartUI(); fetchMenu();
+                    btn.innerText = "Confirm & Print";
+                });
+            } catch(e) { btn.innerText = "Confirm & Print"; btn.disabled = false; }
+        }
+
+        function showSuggestions() {
+            const val = document.getElementById('invName').value.toLowerCase();
+            const box = document.getElementById('suggestionBox');
+            if (!val) { box.classList.add('hide'); return; }
+            const matches = dbMenu.filter(i => i.name.toLowerCase().includes(val));
+            box.innerHTML = matches.map(m => `<div class="p-3 hover:bg-slate-700 cursor-pointer border-b border-slate-600 text-sm" onclick="selectSuggestion(${m.id})">${m.name}</div>`).join('');
+            box.classList.remove('hide');
+        }
+
+        function selectSuggestion(id) {
+            const item = dbMenu.find(i => i.id === id);
+            document.getElementById('invName').value = item.name; document.getElementById('invCat').value = item.category; document.getElementById('invPrice').value = item.price;
+            document.getElementById('invQty').placeholder = `Add to existing (${item.stock_quantity})`;
+            document.getElementById('suggestionBox').classList.add('hide'); editingItemId = id; document.getElementById('invBtn').innerText = "Update";
+        }
+
+        async function submitInventory() {
+            const n = document.getElementById('invName').value, c = document.getElementById('invCat').value, p = parseFloat(document.getElementById('invPrice').value), q = parseInt(document.getElementById('invQty').value) || 0;
+            const url = editingItemId ? `${API_URL}/api/menu/${editingItemId}` : `${API_URL}/api/menu/add`;
+            const method = editingItemId ? 'PUT' : 'POST';
+            const body = editingItemId ? {category:c, price:p, stock_quantity: (dbMenu.find(i=>i.id===editingItemId).stock_quantity + q)} : {name:n, category:c, price:p, stock_quantity:q};
+            
+            try {
+                await fetch(url, { method: method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+                document.getElementById('invName').value=''; document.getElementById('invCat').value=''; document.getElementById('invPrice').value=''; document.getElementById('invQty').value='';
+                editingItemId=null; document.getElementById('invBtn').innerText="Add Item"; fetchMenu().then(renderInventoryTable);
+                Toastify({text: "Stock Updated", background: "#22c55e"}).showToast();
+            } catch (e) {
+                Toastify({text: "Server Offline!", background: "#ef4444"}).showToast();
+            }
+        }
+
+        function renderInventoryTable() {
+            document.getElementById('inventoryTable').innerHTML = dbMenu.map(i => `<tr><td class="p-3 text-sm">${i.name}</td><td class="p-3 text-sm text-gray-400">${i.category}</td><td class="p-3 text-sm">Rs.${i.price.toFixed(2)}</td><td class="p-3 text-sm text-blue-400 font-bold text-center">${i.stock_quantity}</td><td class="p-3 text-center"><button onclick="selectSuggestion(${i.id})" class="text-blue-400 hover:text-white text-xs">Edit</button></td></tr>`).join('');
+        }
+
+        async function fetchAnalytics() {
+            try {
+                const res = await fetch(`${API_URL}/api/analytics/summary`); const data = await res.json();
+                document.getElementById('dashRev').innerText = `Rs. ${data.revenue.toFixed(2)}`; document.getElementById('dashOrders').innerText = data.order_count; document.getElementById('dashBest').innerText = data.best_seller;
+                const ctx = document.getElementById('categoryChart').getContext('2d');
+                if(myChart) myChart.destroy();
+                myChart = new Chart(ctx, { type: 'doughnut', data: { labels: Object.keys(data.categories), datasets: [{ data: Object.values(data.categories), backgroundColor: ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444'], borderColor: '#1e293b' }] }, options: { maintainAspectRatio: false, color: '#fff' } });
+            } catch (e) {
+                Toastify({text: "Cannot load reports. Server offline.", background: "#ef4444"}).showToast();
+            }
+        }
+
+        async function fetchHistory() {
+            try {
+                const res = await fetch(`${API_URL}/api/orders/history`); fullHistory = await res.json(); renderHistoryTable(fullHistory);
+            } catch(e) {
+                Toastify({text: "Cannot load history. Server offline.", background: "#ef4444"}).showToast();
+            }
+        }
+
+        function filterHistory() {
+            const t = document.getElementById('histSearch').value.toLowerCase();
+            renderHistoryTable(fullHistory.filter(o => o.order_id.toLowerCase().includes(t) || o.item_name.toLowerCase().includes(t)));
+        }
+
+        function renderHistoryTable(data) {
+            document.getElementById('historyTable').innerHTML = data.map(o => `<tr><td class="p-3 text-xs text-gray-400">${new Date(o.timestamp).toLocaleTimeString()}</td><td class="p-3 text-sm text-blue-400 font-bold">${o.order_id}</td><td class="p-3 text-sm">${o.item_name} x${o.quantity}</td><td class="p-3 text-right text-green-400 font-bold">Rs.${(o.price*o.quantity).toFixed(2)}</td></tr>`).join('');
+        }
+    </script>
+</body>
+</html>
